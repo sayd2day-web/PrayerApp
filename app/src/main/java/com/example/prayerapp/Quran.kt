@@ -1,6 +1,7 @@
 package com.example.prayerapp
 
 import android.content.Context
+import android.graphics.Typeface
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -26,6 +27,48 @@ object Quran {
         "العصر", "الهمزة", "الفيل", "قريش", "الماعون", "الكوثر", "الكافرون", "النصر",
         "المسد", "الإخلاص", "الفلق", "الناس"
     )
+
+    private val fontUrls = listOf(
+        "https://raw.githubusercontent.com/google/fonts/main/ofl/amiriquran/AmiriQuran-Regular.ttf",
+        "https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/amiriquran/AmiriQuran-Regular.ttf"
+    )
+    private var cachedFont: Typeface? = null
+
+    fun loadFont(ctx: Context): Typeface? {
+        val cached = cachedFont
+        if (cached != null) return cached
+        val f = File(ctx.filesDir, "AmiriQuran-Regular.ttf")
+        if (!f.exists() || f.length() < 50000) {
+            for (u in fontUrls) {
+                try {
+                    val c = URL(u).openConnection() as HttpURLConnection
+                    c.connectTimeout = 15000
+                    c.readTimeout = 30000
+                    try {
+                        if (c.responseCode == 200) {
+                            val bytes = c.inputStream.use { it.readBytes() }
+                            if (bytes.size > 50000) {
+                                f.writeBytes(bytes)
+                            }
+                        }
+                    } finally {
+                        c.disconnect()
+                    }
+                } catch (e: Exception) {
+                }
+                if (f.exists() && f.length() > 50000) break
+            }
+        }
+        if (!f.exists()) return null
+        return try {
+            val t = Typeface.createFromFile(f)
+            cachedFont = t
+            t
+        } catch (e: Exception) {
+            f.delete()
+            null
+        }
+    }
 
     private val marks = Regex("[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]")
 
