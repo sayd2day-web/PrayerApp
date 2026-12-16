@@ -9,7 +9,8 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
     <application
-        android:label="مواعيد الصلاة"
+        android:icon="@mipmap/ic_launcher"
+        android:label="الصلاة والمصحف"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
