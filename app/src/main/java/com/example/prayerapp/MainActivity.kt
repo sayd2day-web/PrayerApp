@@ -2,13 +2,22 @@ package com.example.prayerapp
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Layout
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -29,7 +38,7 @@ class MainActivity : Activity() {
     private var quranListScreen: View? = null
     private var currentScreen = "prayer"
     private var quranSize = 24f
-    private val ayahViews = mutableListOf<TextView>()
+    private var body: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val fmt = SimpleDateFormat("hh:mm a", Locale("ar"))
     private var nextItem: PrayerItem? = null
@@ -328,9 +337,10 @@ class MainActivity : Activity() {
         setScreen(messageScreen("جاري تحميل سورة ${Quran.names[n - 1]}..."))
         Thread {
             try {
+                val font = Quran.loadFont(this)
                 val ayahs = Quran.load(this, n)
                 runOnUiThread {
-                    if (currentScreen == "surah") setScreen(buildSurahScreen(n, ayahs))
+                    if (currentScreen == "surah") setScreen(buildSurahScreen(n, ayahs, font))
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -344,81 +354,139 @@ class MainActivity : Activity() {
     }
 
     private fun changeSize(d: Float) {
-        quranSize = (quranSize + d).coerceIn(16f, 44f)
+        quranSize = (quranSize + d).coerceIn(18f, 48f)
         getSharedPreferences("ui", MODE_PRIVATE).edit().putFloat("qsize", quranSize).apply()
-        ayahViews.forEach { it.textSize = quranSize }
+        body?.textSize = quranSize
     }
 
-    private fun buildSurahScreen(n: Int, ayahs: List<Ayah>): View {
-        ayahViews.clear()
-        val col = LinearLayout(this).apply {
+    private fun showTafsir(n: Int, a: Ayah) {
+        val tv = TextView(this).apply {
+            text = if (a.tafsir.isBlank()) "لا يوجد تفسير لهذه الآية" else a.tafsir
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setLineSpacing(0f, 1.4f)
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val sv = ScrollView(this).apply { addView(tv) }
+        AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle("سورة ${Quran.names[n - 1]} - آية ${ar(a.number)} (التفسير الميسر)")
+            .setView(sv)
+            .setPositiveButton("إغلاق", null)
+            .show()
+    }
+
+    private fun buildSurahScreen(n: Int, ayahs: List<Ayah>, font: Typeface?): View {
+        val pageColor = Color.parseColor("#FFF8E7")
+        val ink = Color.parseColor("#1F2937")
+        val gold = Color.parseColor("#B8860B")
+        val green = Color.parseColor("#166534")
+
+        val screen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0B1F2A"))
-            setPadding(dp(14), dp(36), dp(14), dp(16))
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
 
-        val head = LinearLayout(this).apply {
+        val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(36), dp(14), dp(6))
         }
-        head.addView(btn("→", "#374151") { showQuranList() }, headLp())
-        head.addView(TextView(this).apply {
-            text = "سورة ${Quran.names[n - 1]}"
-            textSize = 22f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(btn("A-", "#374151") { changeSize(-2f) }, headLp())
-        head.addView(btn("A+", "#374151") { changeSize(2f) }, headLp())
-        col.addView(head)
-
-        col.addView(TextView(this).apply {
-            text = "اضغط على أي آية لعرض تفسيرها (التفسير الميسر)"
+        bar.addView(btn("→", "#374151") { showQuranList() }, headLp())
+        bar.addView(TextView(this).apply {
+            text = "اضغط على أي آية لعرض تفسيرها"
             textSize = 13f
             setTextColor(Color.parseColor("#9CA3AF"))
             gravity = Gravity.CENTER
-        }, lp(8))
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(btn("A-", "#374151") { changeSize(-2f) }, headLp())
+        bar.addView(btn("A+", "#374151") { changeSize(2f) }, headLp())
+        screen.addView(bar)
+
+        val frame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(pageColor)
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(3), gold)
+            }
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        val inner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                cornerRadius = dp(6).toFloat()
+                setStroke(dp(1), green)
+            }
+            setPadding(dp(12), dp(12), dp(12), dp(18))
+        }
+
+        inner.addView(TextView(this).apply {
+            text = "سورة ${Quran.names[n - 1]}"
+            textSize = 26f
+            setTextColor(green)
+            typeface = font
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FDF1C7"))
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(2), gold)
+            }
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+        }, lp(0))
 
         if (n != 1 && n != 9) {
-            col.addView(TextView(this).apply {
+            inner.addView(TextView(this).apply {
                 text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
-                textSize = 24f
-                setTextColor(Color.parseColor("#FDE68A"))
+                textSize = 26f
+                setTextColor(ink)
+                typeface = font
                 gravity = Gravity.CENTER
             }, lp(14))
         }
 
+        val sb = SpannableStringBuilder()
         ayahs.forEach { a ->
-            val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = bg("#0F2A36")
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-            }
-            val t = TextView(this).apply {
-                text = "${a.text} ﴿${ar(a.number)}﴾"
-                textSize = quranSize
-                setTextColor(Color.WHITE)
-                setLineSpacing(0f, 1.5f)
-                gravity = Gravity.START
-            }
-            ayahViews.add(t)
-            val tf = TextView(this).apply {
-                text = "التفسير:\n${a.tafsir}"
-                textSize = 16f
-                setTextColor(Color.parseColor("#A7F3D0"))
-                setLineSpacing(0f, 1.3f)
-                setPadding(0, dp(10), 0, 0)
-                visibility = View.GONE
-            }
-            box.addView(t)
-            box.addView(tf)
-            box.setOnClickListener {
-                tf.visibility = if (tf.visibility == View.GONE) View.VISIBLE else View.GONE
-            }
-            col.addView(box, lp(8))
+            val start = sb.length
+            sb.append(a.text)
+            sb.setSpan(object : ClickableSpan() {
+                override fun onClick(widget: View) {
+                    showTafsir(n, a)
+                }
+
+                override fun updateDrawState(ds: TextPaint) {
+                    ds.isUnderlineText = false
+                    ds.color = ink
+                }
+            }, start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val ms = sb.length
+            sb.append(" \uFD3F${ar(a.number)}\uFD3E ")
+            sb.setSpan(ForegroundColorSpan(gold), ms, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
-        return ScrollView(this).apply { addView(col) }
+        val tv = TextView(this).apply {
+            text = sb
+            textSize = quranSize
+            setTextColor(ink)
+            typeface = font
+            setLineSpacing(0f, 1.7f)
+            gravity = Gravity.START
+            movementMethod = LinkMovementMethod.getInstance()
+            highlightColor = Color.TRANSPARENT
+            justificationMode = Layout.JUSTIFICATION_MODE_INTER_WORD
+        }
+        body = tv
+        inner.addView(tv, lp(14))
+
+        frame.addView(inner)
+        val sc = ScrollView(this).apply {
+            setPadding(dp(10), dp(4), dp(10), dp(14))
+            clipToPadding = false
+            addView(frame)
+        }
+        screen.addView(sc, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        return screen
     }
 }
